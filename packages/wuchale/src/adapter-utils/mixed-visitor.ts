@@ -71,6 +71,8 @@ type VisitProps<NodeT> = {
     children: NodeT[]
     nestable: boolean
     commentDirectives: CommentDirectives
+    /** Visit expression contents independently of the enclosing element's pending message. */
+    isolateExpressions?: boolean
     /** force using component instead of a function call.
      * set to true when variables can be objects that cannot be converted to strings like
      * e.g. components in jsx to prevent `[object Object]` being rendered. */
@@ -350,7 +352,17 @@ export class MixedVisitor<
                     txts.push(...this.#props.visitFunc(child))
                     this.#mod = prevMod // restore
                 } else if (this.#props.isExpression(child)) {
-                    txts.push(...this.#props.visitFunc(child))
+                    if (props.isolateExpressions) {
+                        const prevMod = this.#mod
+                        this.#mod = new Map()
+                        try {
+                            txts.push(...this.#props.visitFunc(child))
+                        } finally {
+                            this.#mod = prevMod
+                        }
+                    } else {
+                        txts.push(...this.#props.visitFunc(child))
+                    }
                     if (nums.text > 0 || nums.element > 0) {
                         body += this.#expression(exprFuncs, chRange, iArg, placeholders, lastChildEnd)
                         iArg++
