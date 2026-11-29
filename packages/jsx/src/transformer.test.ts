@@ -269,6 +269,27 @@ test('Conditional JSX branches do not consume a sibling heading', t => {
     }
 })
 
+test('An element-only conditional does not lose a later sibling message', t => {
+    const out = getOutput(tsx`
+        export function Probe({ a }: { a: boolean }) {
+            return (
+                <div>
+                    {a ? <div><hr /></div> : null}
+                    <p>Hello world, this text is lost.</p>
+                </div>
+            )
+        }
+    `)
+    t.assert.deepStrictEqual(
+        out.txts.map(txt => txt.body),
+        ['Hello world, this text is lost.'],
+    )
+    const code = out.output('import { _w_load_, _w_load_rx_ } from "./loader.js"').code
+    t.assert.ok(code.includes('{a ? <div><hr /></div> : null}'))
+    t.assert.ok(code.includes('<p>{_w_runtime_(0)}</p>'))
+    t.assert.doesNotMatch(code, /_w_ctx_/)
+})
+
 test('JSX expression remains a placeholder in surrounding text', t => {
     const out = getOutput(tsx`
         function Example() {
