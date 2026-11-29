@@ -93,6 +93,7 @@ export class JSXTransformer extends Transformer {
             children: node.children,
             nestable,
             commentDirectives: this.commentDirectives,
+            isolateExpressions: true,
             addMod,
         })
     }

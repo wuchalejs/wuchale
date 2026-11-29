@@ -186,6 +186,7 @@ export class AstroTransformer extends Transformer {
             nestable,
             commentDirectives: this.commentDirectives,
             useComponent: scope.type !== 'element' || scope.name !== 'title',
+            isolateExpressions: true,
         })
     }
 
@@ -194,6 +195,8 @@ export class AstroTransformer extends Transformer {
     }
 
     visitelement(node: ElementNode): Text[] {
+        // Markup directly inside an expression must finish its own message before the isolated visit ends.
+        const nestable = this.scopePath.at(-1)?.type === 'element'
         return this.inScope({ type: 'element', name: node.name }, () => {
             const txts: Text[] = []
             for (const attrib of node.attributes) {
@@ -201,7 +204,7 @@ export class AstroTransformer extends Transformer {
             }
             const { end } = this.getRange(node)
             this._saveCorrectedRanges(node.children, end)
-            txts.push(...this._visitChildren(node.children, true))
+            txts.push(...this._visitChildren(node.children, nestable))
             return txts
         })
     }

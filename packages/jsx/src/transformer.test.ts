@@ -240,3 +240,74 @@ test('Nested and mixed', async (t: TestContext) => {
         ['Hello and <0>welcome to <0>the app {0}</0></0>!'],
     )
 })
+
+test('Conditional JSX branches do not consume a sibling heading', t => {
+    for (const expression of [
+        'done ? <p>Finished</p> : <p>Waiting</p>',
+        'done && <p>Finished</p>',
+    ]) {
+        const out = getOutput(`
+            function Example({ done }) {
+                return <div>
+                    <h2>Google Fit</h2>
+                    {${expression}}
+                </div>
+            }
+        `)
+        const messages = expression.includes('?') ? ['Google Fit', 'Finished', 'Waiting'] : ['Google Fit', 'Finished']
+        t.assert.deepStrictEqual(
+            out.txts.map(txt => txt.body).sort(),
+            messages.sort(),
+        )
+        const code = out.output('import { _w_load_, _w_load_rx_ } from "./loader.js"').code
+        for (const message of messages) {
+            const tag = message === 'Google Fit' ? 'h2' : 'p'
+            const index = out.txts.findIndex(txt => txt.body === message)
+            t.assert.ok(code.includes(`<${tag}>{_w_runtime_(${index})}</${tag}>`))
+        }
+        t.assert.doesNotMatch(code, /_w_ctx_/)
+    }
+})
+
+test('An element-only conditional does not lose a later sibling message', t => {
+    const out = getOutput(tsx`
+        export function Probe({ a }: { a: boolean }) {
+            return (
+                <div>
+                    {a ? <div><hr /></div> : null}
+                    <p>Hello world, this text is lost.</p>
+                </div>
+            )
+        }
+    `)
+    t.assert.deepStrictEqual(
+        out.txts.map(txt => txt.body),
+        ['Hello world, this text is lost.'],
+    )
+    const code = out.output('import { _w_load_, _w_load_rx_ } from "./loader.js"').code
+    t.assert.ok(code.includes('{a ? <div><hr /></div> : null}'))
+    t.assert.ok(code.includes('<p>{_w_runtime_(0)}</p>'))
+    t.assert.doesNotMatch(code, /_w_ctx_/)
+})
+
+test('JSX expression remains a placeholder in surrounding text', t => {
+    const out = getOutput(tsx`
+        function Example() {
+            return <p>Welcome {<b>friend</b>}!</p>
+        }
+    `)
+    t.assert.deepStrictEqual(
+        out.txts.map(txt => txt.body).sort(),
+        ['Welcome {0}!', 'friend'].sort(),
+    )
+    t.assert.deepStrictEqual(
+        out.txts.find(txt => txt.body === 'Welcome {0}!')?.placeholders,
+        [['0', '<b>friend</b>']],
+    )
+    const code = out.output('import { _w_load_, _w_load_rx_ } from "./loader.js"').code
+    const parentIndex = out.txts.findIndex(txt => txt.body === 'Welcome {0}!')
+    const childIndex = out.txts.findIndex(txt => txt.body === 'friend')
+    t.assert.ok(code.includes(`x={_w_runtime_.c(${parentIndex})}`))
+    t.assert.ok(code.includes(`a={[<b>{_w_runtime_(${childIndex})}</b>]}`))
+    t.assert.doesNotMatch(code, /_w_ctx_/)
+})

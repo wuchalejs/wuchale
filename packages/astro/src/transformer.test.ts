@@ -10,12 +10,12 @@ import { AstroTransformer } from './transformer.js'
 const urlHandler = new URLHandler([], 'en')
 const catalogExpr = { plain: '_w_load_()', reactive: '_w_load_rx_()' }
 
-const getOutput = (content: string, filename = 'test.astro') =>
+const getOutput = (content: string, filename = 'test.astro', index = new IndexTracker(true)) =>
     new AstroTransformer(
         {
             content,
             filename,
-            index: new IndexTracker(true),
+            index,
             expr: catalogExpr,
             matchUrl: urlHandler.match,
         },
@@ -233,4 +233,57 @@ test('Nested and mixed', async t => {
     `,
         ['Hello and <0>welcome to <0>the app {0}</0></0>!'],
     )
+})
+
+test('Conditional Astro markup keeps sibling and branch messages', async t => {
+    for (const expression of ['done ? <p>Finished</p> : <p>Waiting</p>', 'done && <p>Finished</p>']) {
+        const index = new IndexTracker(true)
+        const out = await getOutput(
+            `
+            <div>
+                <h2>Google Fit</h2>
+                {${expression}}
+            </div>
+        `,
+            'test.astro',
+            index,
+        )
+        const messages = expression.includes('?') ? ['Google Fit', 'Finished', 'Waiting'] : ['Google Fit', 'Finished']
+        t.assert.deepStrictEqual(out.txts.map(txt => txt.body).sort(), messages.sort())
+        const code = out.output('import { _w_load_, _w_load_rx_ } from "./loader.js"').code
+        for (const message of messages) {
+            const tag = message === 'Google Fit' ? 'h2' : 'p'
+            t.assert.ok(code.includes(`<${tag}>{_w_runtime_(${index.get(message)})}</${tag}>`))
+        }
+        t.assert.doesNotMatch(code, /_w_ctx_/)
+    }
+})
+
+test('Astro expression markup remains a placeholder in surrounding text', async t => {
+    const index = new IndexTracker(true)
+    const out = await getOutput('<p>Welcome {<b>friend</b>}!</p>', 'test.astro', index)
+    t.assert.deepStrictEqual(out.txts.map(txt => txt.body).sort(), ['Welcome {0}!', 'friend'].sort())
+    t.assert.deepStrictEqual(out.txts.find(txt => txt.body === 'Welcome {0}!')?.placeholders, [['0', '<b>friend</b>']])
+    const code = out.output('import { _w_load_, _w_load_rx_ } from "./loader.js"').code
+    t.assert.ok(code.includes(`x: _w_runtime_.c(${index.get('Welcome {0}!')})`))
+    t.assert.ok(code.includes(`a: [<b>{_w_runtime_(${index.get('friend')})}</b>]`))
+    t.assert.doesNotMatch(code, /_w_ctx_/)
+})
+
+test('Nested markup inside an Astro conditional branch remains translatable', async t => {
+    const index = new IndexTracker(true)
+    const out = await getOutput(
+        '<div><h2>Google Fit</h2>{done ? <p>Hello <b>friend</b>!</p> : <p>Waiting</p>}</div>',
+        'test.astro',
+        index,
+    )
+    t.assert.deepStrictEqual(
+        out.txts.map(txt => txt.body).sort(),
+        ['Google Fit', 'Hello <0>friend</0>!', 'Waiting'].sort(),
+    )
+    const code = out.output('import { _w_load_, _w_load_rx_ } from "./loader.js"').code
+    t.assert.ok(code.includes(`<h2>{_w_runtime_(${index.get('Google Fit')})}</h2>`))
+    t.assert.ok(code.includes(`x: _w_runtime_.c(${index.get('Hello <0>friend</0>!')})`))
+    t.assert.match(code, /t: \[_w_ctx_ => <b>\{_w_runtime_\.x\(_w_ctx_\)\}<\/b>\]/)
+    t.assert.ok(code.includes(`: <p>{_w_runtime_(${index.get('Waiting')})}</p>`))
 })
