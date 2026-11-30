@@ -234,3 +234,146 @@ test('Nested and mixed', async t => {
         ['Hello and <0>welcome to <0>the app {0}</0></0>!'],
     )
 })
+
+test('Expression with elements preserves sibling text without unbound _w_ctx_', async t => {
+    transformTest(
+        t,
+        await getOutput(astro`
+            <div>
+                <p>Some intro copy here</p>
+                {cond ? (<p>Empty note here</p>) : null}
+            </div>
+        `),
+        astro`
+        ---
+        import { _w_load_, _w_load_rx_ } from "./loader.js"
+        import _w_Tx_ from "@wuchale/astro/runtime.js"
+        const _w_runtime_ = _w_load_();
+        ---
+        <div>
+            <p>{_w_runtime_(1)}</p>
+            {cond ? (<p>{_w_runtime_(0)}</p>) : null}
+        </div>
+    `,
+        ['Empty note here', 'Some intro copy here'],
+    )
+})
+
+test('Element-only conditional expression does not lose sibling text', async t => {
+    transformTest(
+        t,
+        await getOutput(astro`
+            <div>
+                {a ? <div><hr /></div> : null}
+                <p>Hello world, this text is lost.</p>
+            </div>
+        `),
+        astro`
+        ---
+        import { _w_load_, _w_load_rx_ } from "./loader.js"
+        import _w_Tx_ from "@wuchale/astro/runtime.js"
+        const _w_runtime_ = _w_load_();
+        ---
+        <div>
+            {a ? <div><hr /></div> : null}
+            <p>{_w_runtime_(0)}</p>
+        </div>
+    `,
+        ['Hello world, this text is lost.'],
+    )
+})
+
+test('Expression containing element as inline placeholder extracts both messages', async t => {
+    transformTest(
+        t,
+        await getOutput(astro`
+            <div>Intro text {cond && <b>Bold text</b>} trailing</div>
+        `),
+        astro`
+        ---
+        import { _w_load_, _w_load_rx_ } from "./loader.js"
+        import _w_Tx_ from "@wuchale/astro/runtime.js"
+        const _w_runtime_ = _w_load_();
+        ---
+        <div>{_w_Tx_({
+            x: _w_runtime_.c(1),
+            a: [cond && <b>{_w_runtime_(0)}</b>]
+        })}</div>
+    `,
+        ['Bold text', { body: 'Intro text {0} trailing', placeholders: [['0', 'cond && <b>Bold text</b>']] }],
+    )
+})
+
+test('Nested markup inside conditional expression remains translatable', async t => {
+    transformTest(
+        t,
+        await getOutput(astro`
+            <div>
+                <p>Intro</p>
+                {cond ? <p>Hello <b>friend</b>!</p> : <p>Waiting</p>}
+            </div>
+        `),
+        astro`
+        ---
+        import { _w_load_, _w_load_rx_ } from "./loader.js"
+        import _w_Tx_ from "@wuchale/astro/runtime.js"
+        const _w_runtime_ = _w_load_();
+        ---
+        <div>
+            <p>{_w_runtime_(3)}</p>
+            {cond ? <p>{_w_Tx_({
+                x: _w_runtime_.c(0),
+                t: [_w_ctx_ => <b>{_w_runtime_.x(_w_ctx_)}</b>]
+            })}</p> : <p>{_w_runtime_(2)}</p>}
+        </div>
+    `,
+        ['Hello <0>friend</0>!', 'Waiting', 'Intro'],
+    )
+})
+
+test('Fragment inside conditional expression preserves sibling text', async t => {
+    transformTest(
+        t,
+        await getOutput(astro`
+            <div>
+                <p>Intro</p>
+                {cond ? <><p>Empty note here</p></> : null}
+            </div>
+        `),
+        astro`
+        ---
+        import { _w_load_, _w_load_rx_ } from "./loader.js"
+        import _w_Tx_ from "@wuchale/astro/runtime.js"
+        const _w_runtime_ = _w_load_();
+        ---
+        <div>
+            <p>{_w_runtime_(1)}</p>
+            {cond ? <><p>{_w_runtime_(0)}</p></> : null}
+        </div>
+    `,
+        ['Empty note here', 'Intro'],
+    )
+})
+
+test('Nested conditional expressions with markup isolate each level', async t => {
+    transformTest(
+        t,
+        await getOutput(astro`
+            <p>Intro</p>
+            <div>{a ? <span>Hello {b ? <b>Bold</b> : null}</span> : null}</div>
+        `),
+        astro`
+        ---
+        import { _w_load_, _w_load_rx_ } from "./loader.js"
+        import _w_Tx_ from "@wuchale/astro/runtime.js"
+        const _w_runtime_ = _w_load_();
+        ---
+        <p>{_w_runtime_(2)}</p>
+        <div>{a ? <span>{_w_Tx_({
+            x: _w_runtime_.c(1),
+            a: [b ? <b>{_w_runtime_(0)}</b> : null]
+        })}</span> : null}</div>
+    `,
+        ['Bold', { body: 'Hello {0}', placeholders: [['0', 'b ? <b>Bold</b> : null']] }, 'Intro'],
+    )
+})
