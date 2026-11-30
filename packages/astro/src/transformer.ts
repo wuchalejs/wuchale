@@ -164,18 +164,28 @@ export class AstroTransformer extends Transformer {
         const txts: Text[] = []
         const { start, end } = this.getRange(node)
         this._saveCorrectedRanges(node.children, end)
-        this.inScope({ type: 'expression' }, () => {
-            for (const part of node.children) {
-                if (part.type === 'text') {
-                    expr += part.value
-                    continue
+        const hasMarkup = node.children.some(part => part.type !== 'text')
+        const prevMixedVisitor = this.mixedVisitor
+        if (hasMarkup) {
+            // Expression markup is evaluated in its own branch and must not share state with the enclosing element.
+            this.mixedVisitor = this.initMixedVisitor()
+        }
+        try {
+            this.inScope({ type: 'expression' }, () => {
+                for (const part of node.children) {
+                    if (part.type === 'text') {
+                        expr += part.value
+                        continue
+                    }
+                    txts.push(...this.visitAs(part))
+                    const { start, end } = this.getRange(part)
+                    expr += `"${' '.repeat(end - start)}"`
                 }
-                txts.push(...this.visitAs(part))
-                const { start, end } = this.getRange(part)
-                expr += `"${' '.repeat(end - start)}"`
-            }
-            txts.push(...this._parseAndVisitExpr(expr, start + 1))
-        })
+                txts.push(...this._parseAndVisitExpr(expr, start + 1))
+            })
+        } finally {
+            this.mixedVisitor = prevMixedVisitor
+        }
         return txts
     }
 
@@ -189,11 +199,18 @@ export class AstroTransformer extends Transformer {
         })
     }
 
-    visitFragmentNode(node: FragmentNode): Text[] {
-        return this._visitChildren(node.children, false)
+    visitfragment(node: FragmentNode): Text[] {
+        const nestable = this.scopePath.at(-1)?.type === 'element'
+        return this.inScope({ type: 'element', name: '' }, () => {
+            const { end } = this.getRange(node)
+            this._saveCorrectedRanges(node.children, end)
+            return this._visitChildren(node.children, nestable)
+        })
     }
 
     visitelement(node: ElementNode): Text[] {
+        // Markup directly inside an expression must finish its own message before returning from the isolated visitor.
+        const nestable = this.scopePath.at(-1)?.type === 'element'
         return this.inScope({ type: 'element', name: node.name }, () => {
             const txts: Text[] = []
             for (const attrib of node.attributes) {
@@ -201,7 +218,7 @@ export class AstroTransformer extends Transformer {
             }
             const { end } = this.getRange(node)
             this._saveCorrectedRanges(node.children, end)
-            txts.push(...this._visitChildren(node.children, true))
+            txts.push(...this._visitChildren(node.children, nestable))
             return txts
         })
     }
