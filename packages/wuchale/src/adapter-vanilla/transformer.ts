@@ -707,10 +707,10 @@ export class Transformer extends InertVisitors {
         return node.argument ? this.visit(node.argument) : []
     }
 
-    visitClassDeclaration(node: Estree.ClassDeclaration): Text[] {
+    visitClassMembers(node: Estree.ClassBody, name: string): Text[] {
         const txts: Text[] = []
-        this.inScope({ type: 'class', name: node.id.name }, () => {
-            for (const body of node.body.body) {
+        this.inScope({ type: 'class', name }, () => {
+            for (const body of node.body) {
                 if (body.type === 'MethodDefinition') {
                     const methodName = this.content.slice(body.key.start, body.key.end)
                     txts.push(...this.visit(body.key))
@@ -722,6 +722,28 @@ export class Transformer extends InertVisitors {
                             ),
                         )
                     }
+                } else if (body.type === 'PropertyDefinition') {
+                    const fieldName = this.content.slice(body.key.start, body.key.end)
+                    txts.push(...this.visit(body.key))
+                    const value = body.value
+                    if (value == null) {
+                        // declared only, e.g. `label: string;`
+                        continue
+                    }
+                    if (value.type === 'FunctionExpression' || value.type === 'ArrowFunctionExpression') {
+                        // arrow-function field, same function-body path as methods
+                        txts.push(
+                            ...this.inScope({ type: 'method', name: fieldName }, () =>
+                                this.visitFunctionBody(value.body, value.end),
+                            ),
+                        )
+                    } else {
+                        // plain field value: there is no statement position to declare
+                        // the runtime in, so the value is visited as-is and the runtime
+                        // init is placed by the enclosing scope before the class,
+                        // like for static blocks
+                        txts.push(...this.inScope({ type: 'method', name: fieldName }, () => this.visit(value)))
+                    }
                 } else if (body.type === 'StaticBlock') {
                     txts.push(
                         ...this.inScope({ type: 'method', name: '[static]' }, () =>
@@ -732,6 +754,14 @@ export class Transformer extends InertVisitors {
             }
         })
         return txts
+    }
+
+    visitClassDeclaration(node: Estree.ClassDeclaration): Text[] {
+        return this.visitClassMembers(node.body, node.id?.name ?? '[anonymous]')
+    }
+
+    override visitClassExpression(node: Estree.ClassExpression): Text[] {
+        return this.visitClassMembers(node.body, node.id?.name ?? '[anonymous]')
     }
 
     visitTemplateLiteralQuasis(node: Estree.TemplateLiteral, forHeuristic = false): [Text, number, Text[]] {
