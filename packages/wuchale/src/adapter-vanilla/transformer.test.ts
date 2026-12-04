@@ -135,11 +135,23 @@ test('Inside class declarations', t => {
         t,
         getOutput(ts`
         class foo {
+            declared: string
+            label = 'Hello'
+            static greeting = 'Hello'
+            handleSave = async () => {
+                toast('Hello')
+            }
+
             constructor() {
                 return 'Hello'
             }
 
             foo() {
+                return 'Hello'
+            }
+        }
+        const Bar = class {
+            method() {
                 return 'Hello'
             }
         }
@@ -147,7 +159,16 @@ test('Inside class declarations', t => {
         ts`
         import { _w_load_, _w_load_rx_ } from "./loader.js"
 
+        const _w_runtime_ = _w_load_();
         class foo {
+            declared: string
+            label = _w_runtime_(0)
+            static greeting = _w_runtime_(0)
+            handleSave = async () => {
+                const _w_runtime_ = _w_load_();
+                toast(_w_runtime_(0))
+            }
+
             constructor() {
                 const _w_runtime_ = _w_load_();
                 return _w_runtime_(0)
@@ -158,8 +179,14 @@ test('Inside class declarations', t => {
                 return _w_runtime_(0)
             }
         }
+        const Bar = class {
+            method() {
+                const _w_runtime_ = _w_load_();
+                return _w_runtime_(0)
+            }
+        }
     `,
-        ['Hello', 'Hello'],
+        ['Hello', 'Hello', 'Hello', 'Hello', 'Hello', 'Hello'],
     )
 })
 

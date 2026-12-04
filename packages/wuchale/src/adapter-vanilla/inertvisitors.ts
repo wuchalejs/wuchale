@@ -1,3 +1,4 @@
+import type * as Estree from 'acorn'
 import type { Text } from '../text.js'
 
 export default class {
@@ -16,7 +17,7 @@ export default class {
     visitClassBody(): Text[] {
         return []
     }
-    visitClassExpression(): Text[] {
+    visitClassExpression(_node: Estree.ClassExpression): Text[] {
         return []
     }
     visitContinueStatement(): Text[] {
@@ -63,7 +64,7 @@ export default class {
     }
     visitPropertyDefinition(): Text[] {
         return []
-    }
+    } // handled inside visitClassMembers
     visitStaticBlock(): Text[] {
         return []
     } // handled inside visitClassDeclaration
