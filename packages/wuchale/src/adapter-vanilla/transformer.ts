@@ -17,6 +17,7 @@ import { getKey, IndexTracker } from '../adapters.js'
 import type { HeuristicFunc, HeuristicResultChecked, Scope, TextType } from '../text.js'
 import { defaultHeuristicFuncOnly, newText, singleTxt, type Text } from '../text.js'
 import InertVisitors from './inertvisitors.js'
+import { topLevelBindings } from './top-level-bindings.js'
 
 export const scriptParseOptions: Estree.Options = {
     sourceType: 'module',
@@ -85,6 +86,8 @@ export class Transformer extends InertVisitors {
     patternMatchMods = 0 // number of modified pattern matches, for realBodyStarts
     inFuncTxts = 0 // number of txts inside descendant function bodies
     programBodyStart = new Map<Estree.Program, number>() // different when e.g. 'use strict'
+    /** functions defined at the top level of the programs visited so far (Svelte: module, then instance script) */
+    topLevelFuncs = new Set<string>()
     /** will be passed to decide which runtime variable to use */
     runtimeCtx = {}
 
@@ -281,7 +284,8 @@ export class Transformer extends InertVisitors {
         }
         const calleeName = node.callee.name
         const pattern = this.patterns.find(p => p.name === calleeName)
-        if (!pattern) {
+        if (!pattern || this.topLevelFuncs.has(calleeName)) {
+            // a function the code defines itself is not the one the pattern describes, even if the name matches
             return this.defaultVisitCallExpression(node)
         }
         let iLastNonOther = pattern.args.length - 1 // after this no change will be made
@@ -845,6 +849,13 @@ export class Transformer extends InertVisitors {
     }
 
     visitProgram(node: Estree.Program): Text[] {
+        for (const [name, defined] of topLevelBindings(node)) {
+            if (defined) {
+                this.topLevelFuncs.add(name)
+            } else {
+                this.topLevelFuncs.delete(name) // e.g. an instance script importing what the module script defines
+            }
+        }
         const [txts, hasBare, bodyStart] = this.visitStatementsNGetRealBodyStart(node.body)
         const initRtTop = this.initRuntime()
         const start = bodyStart ?? node.start
