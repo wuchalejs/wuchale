@@ -44,6 +44,22 @@ test('Basic markup with unicode', async t => {
     )
 })
 
+test('Pattern names: a function the frontmatter defines is left alone in markup', async t => {
+    transformTest(
+        t,
+        await getOutput(astro`
+        ---
+        function plural(count, noun) {
+            return count + ' ' + noun
+        }
+        ---
+        <p>{plural(n, 'record')}</p>
+    `),
+        undefined,
+        [],
+    )
+})
+
 test('Comment before frontmatter', async t => {
     transformTest(
         t,

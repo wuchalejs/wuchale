@@ -1,5 +1,6 @@
 // $ node --import ../../wuchale/testing/resolve.ts %f
 
+import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { IndexTracker, URLHandler } from 'wuchale'
 // @ts-expect-error
@@ -52,6 +53,43 @@ test('Simple text and props destruct', async t => {
         </div>
     `,
         ['Hello', 'Hello'],
+    )
+})
+
+test('Pattern names: a function the script defines is left alone in markup', async t => {
+    transformTest(
+        t,
+        await getOutput(svelte`
+        <script module>
+            export function plural(count, noun) {
+                return count + ' ' + noun
+            }
+        </script>
+        <script>
+            const total = plural(2, 'record')
+        </script>
+        <p>{plural(n, 'record')}</p>
+    `),
+        undefined,
+        [],
+    )
+})
+
+test('Pattern names: an instance script binding shadows a module script function', async () => {
+    const { txts } = await getOutput(svelte`
+        <script module>
+            function plural(count, noun) {
+                return count + ' ' + noun
+            }
+        </script>
+        <script>
+            import { plural } from './i18n'
+        </script>
+        <p>{plural(n, ['One item', '# items'])}</p>
+    `)
+    assert.deepStrictEqual(
+        txts.map(txt => txt.body),
+        [['One item', '# items']],
     )
 })
 

@@ -250,6 +250,70 @@ test('useReactive nullish fallback stays boolean', t => {
     )
 })
 
+test('Pattern names: functions the module defines itself are left alone', t => {
+    transformTest(
+        t,
+        getOutput(
+            ts`
+            function plural(count: number, noun: string): string {
+                return count + ' ' + noun
+            }
+            const pluralArrow = (count: number, noun: string) => count + ' ' + noun
+            const pluralCast = ((count: number, noun: string) => count + ' ' + noun) as Fn
+            function m(n: number) {
+                return plural(n, 'record') + pluralArrow(n, 'row') + pluralCast(n, 'file')
+            }
+        `,
+            [
+                { name: 'plural', args: ['other', 'message', 'locale'] },
+                { name: 'pluralArrow', args: ['other', 'message', 'locale'] },
+                { name: 'pluralCast', args: ['other', 'message', 'locale'] },
+            ],
+        ),
+        undefined,
+        [],
+    )
+})
+
+test('Pattern names: imported and injected helpers still match', t => {
+    transformTest(
+        t,
+        getOutput(
+            ts`
+            import { plural } from './i18n'
+            const f = () => plural(items, ['One item', '# items'])
+            const g = (plural: Plural) => plural(items, ['One file', '# files'])
+            const h = () => {
+                const format = makeFormat()
+                return format(items, ['One row', '# rows'])
+            }
+        `,
+            [
+                { name: 'plural', args: ['other', 'message', 'locale'] },
+                { name: 'format', args: ['other', 'message', 'locale'] },
+            ],
+        ),
+        ts`
+            import { plural } from './i18n'
+            import { _w_load_, _w_load_rx_ } from "./loader.js"
+            const f = () => {
+                const _w_runtime_ = _w_load_();
+                return plural(items, _w_runtime_.p(0), _w_runtime_.l)
+            }
+            const g = (plural: Plural) => {
+                const _w_runtime_ = _w_load_();
+                return plural(items, _w_runtime_.p(1), _w_runtime_.l)
+            }
+            const h = () => {
+                const format = makeFormat()
+                const _w_runtime_ = _w_load_();
+                return format(items, _w_runtime_.p(2), _w_runtime_.l)
+            }
+        `,
+        [{ body: ['One item', '# items'] }, { body: ['One file', '# files'] }, { body: ['One row', '# rows'] }],
+    )
+})
+
 test('Plural and patterns', t => {
     transformTest(
         t,
