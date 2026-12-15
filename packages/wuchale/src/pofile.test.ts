@@ -3,6 +3,7 @@
 import { resolve } from 'node:path'
 import { type TestContext, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import PO from 'pofile'
 // @ts-expect-error
 import { inMemFS } from '../testing/utils.ts'
 import { POFile, pofile } from './pofile.js'
@@ -72,6 +73,61 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const po = new POFile(pofileOpts)
 
     testStorage(po, 'POFile')
+
+    test('POFile parses large catalog entries without calling PO.parse on them', async (t: TestContext) => {
+        const entries = Array.from(
+            { length: 5000 },
+            (_, i) => `#: src/file-${i}.svelte\n#: src/other-${i}.svelte\nmsgid "Message ${i}"\nmsgstr "Mensaje ${i}"`,
+        )
+        const content = `msgid ""\nmsgstr ""\n\n${entries.join('\n\n')}\n`
+        await inMemFS.write(po.filesByLoc.get('es')!, content)
+        const parse = t.mock.method(PO, 'parse')
+        const catalog = await po.loadRaw('es')
+        parse.mock.restore()
+        t.assert.strictEqual(
+            parse.mock.calls.some(call => call.arguments[0].includes('Message ')),
+            false,
+        )
+        t.assert.strictEqual(catalog?.items.length, entries.length)
+        t.assert.deepStrictEqual(catalog?.items.at(-1)?.references, ['src/file-4999.svelte', 'src/other-4999.svelte'])
+        t.assert.deepStrictEqual(catalog?.items.at(-1)?.msgstr, ['Mensaje 4999'])
+    })
+
+    test('POFile preserves PO syntax and metadata', async (t: TestContext) => {
+        const header = '# Catalog\n\n#. Notes\n\nmsgid ""\nmsgstr ""\n"Plural-Forms: "\n"nplurals=3;\\n"\n\n'
+        const entries = String.raw`# Translator
+#. 0: count
+#: src/file.ts
+#, fuzzy,ai
+#| msgid "previous"
+msgctxt "menu"
+" label"
+msgid "one"
+" item"
+msgid_plural "many"
+" items"
+msgstr[0] "uno"
+msgstr[1] "dos"
+"\n\"\\\x41\101"
+msgstr[2] ""
+
+#~ msgid "old"
+#~ msgstr "viejo"
+
+#~ msgid "mixed"
+msgstr "mixto"`
+        for (const content of [
+            '',
+            ' \n',
+            '"Language: es"\n\nmsgid "hello"\nmsgstr "hola"',
+            entries,
+            (header + entries).replaceAll('\n', '\r\n'),
+            `msgid ""\nmsgstr ""\n${entries}`,
+        ]) {
+            await inMemFS.write(po.filesByLoc.get('es')!, content)
+            t.assert.deepStrictEqual(await po.loadRaw('es'), PO.parse(content))
+        }
+    })
 
     test('POFile skips unlinking non existent catalogs', async (t: TestContext) => {
         let unlinkCalls = 0

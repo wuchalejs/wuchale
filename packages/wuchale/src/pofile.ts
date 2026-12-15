@@ -2,6 +2,7 @@ import { dirname, resolve } from 'node:path'
 import PO from 'pofile'
 import { getKey } from './adapters.js'
 import { fillDefaults } from './config.js'
+import { parsePO } from './parse-po.js'
 import { orderedPluralForms } from './plurals.js'
 import {
     type FileRef,
@@ -201,7 +202,7 @@ export class POFile {
         const filename = this.filesByLoc.get(locale)!
         const content = await this.opts.fs.read(filename)
         this.fileExistsCache.set(filename, content != null)
-        return content == null ? null : PO.parse(content)
+        return content == null ? null : parsePO(content)
     }
 
     async load(): Promise<Item[]> {
