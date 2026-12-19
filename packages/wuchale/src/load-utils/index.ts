@@ -22,8 +22,10 @@ export function defaultCollection(store: Runtime[]): RuntimeCollection {
     }
 }
 
+type CommittedCatalog = { catalog: CatalogModule | undefined; locale: string }
+
 /** Global catalog states registry */
-const states: Record<string, LoaderState> = {}
+const states: Record<string, LoaderState & { committed: (CommittedCatalog | undefined)[] }> = {}
 const emptyRuntime = toRuntime()
 
 /**
@@ -39,6 +41,7 @@ export function registerLoaders(
     states[key] = {
         load,
         catalogs: Array(loadCount).fill(undefined),
+        committed: Array(loadCount).fill(undefined),
         collection: collection ?? defaultCollection([]),
     }
     for (let id = 0; id < loadCount; id++) {
@@ -51,7 +54,13 @@ export function registerLoaders(
 export function commitLocale(locale: string) {
     for (const state of Object.values(states)) {
         for (const [loadID, catalog] of state.catalogs.entries()) {
+            // Do not read from the collection here: it may be a reactive store.
+            const committed = state.committed[loadID]
+            if (committed?.locale === locale && committed.catalog === catalog) {
+                continue
+            }
             state.collection.set(loadID, toRuntime(catalog, locale))
+            state.committed[loadID] = { catalog, locale }
         }
     }
 }
