@@ -128,6 +128,18 @@ test('Handler compiles only when necessary', async (t: TestContext) => {
     t.assert.strictEqual(compileCalls, 1)
 })
 
+test('A failed save does not fail the transform', async (t: TestContext) => {
+    const handler = await makeHandler()
+    const logged = t.mock.method(console, 'error', () => {})
+    handler.sharedState.save = async () => {
+        throw new Error('Could not write en.po')
+    }
+    const { code } = await handler.transform(ts`'Hello'`, 'foo.js', 1)
+    t.assert.match(code!, /_w_load_\(\)\(0\)/)
+    t.assert.strictEqual(logged.mock.callCount(), 1)
+    t.assert.match(logged.mock.calls[0]!.arguments[0], /Could not write en\.po/)
+})
+
 test('Fallback chains', (t: TestContext) => {
     const chains = getFallbackChains(
         {

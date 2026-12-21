@@ -511,7 +511,14 @@ export class AdapterHandler {
         }
         // cli saves and compiles at the end
         if (storageUpdated && this.#opts.mode !== 'cli') {
-            this.#opts.devMode && (await this.saveStorage())
+            if (this.#opts.devMode) {
+                try {
+                    await this.saveStorage()
+                } catch (err: any) {
+                    // the catalog in memory is still right, so the transform is too
+                    this.#opts.log.error(`${this.key}: Could not save the catalogs. ${err.message}`)
+                }
+            }
             if (compileUpdated) {
                 await this.compile(hmrVersion)
             }
