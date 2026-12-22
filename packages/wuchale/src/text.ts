@@ -219,12 +219,18 @@ export const defaultHeuristicFuncOnly: HeuristicFunc = (txt, file) => {
     return false
 }
 
+const htmlWhitespace = /[ \t\n\f\r]+/g
+const htmlWhitespaceEdge = /^[ \t\n\f\r]+|[ \t\n\f\r]+$/g
+
+export const trimHtmlWhitespace = (str: string) => str.replace(htmlWhitespaceEdge, '')
+export const collapseHtmlWhitespace = (str: string) => trimHtmlWhitespace(str.replace(htmlWhitespace, ' '))
+
 export function newText(init: Partial<Text> & Pick<Text, 'body'>): Text {
     if (Array.isArray(init.body)) {
         init.body = init.body?.filter(str => str != null) ?? []
     }
     if (init?.path?.at(-1)?.type === 'element' && typeof init.body === 'string') {
-        init.body = init.body.replace(/\s+/g, ' ').trim()
+        init.body = collapseHtmlWhitespace(init.body)
     }
     return {
         body: init.body,

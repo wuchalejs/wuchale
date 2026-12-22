@@ -2,7 +2,7 @@
 
 import type MagicString from 'magic-string'
 import { getKey, type IndexTracker } from '../adapters.js'
-import { type HeuristicResult, newText, type Scope, type Text } from '../text.js'
+import { type HeuristicResult, newText, type Scope, type Text, trimHtmlWhitespace } from '../text.js'
 import {
     type CommentDirectives,
     commentPrefix,
@@ -60,9 +60,9 @@ type TrimOut = [number, string, number]
 
 /** trims from end first */
 function trimText(body: string): TrimOut {
-    const trimmedE = body.trimEnd()
+    const trimmedE = body.replace(/[ \t\n\f\r]+$/, '')
     const endWh = body.length - trimmedE.length
-    const trimmed = trimmedE.trimStart()
+    const trimmed = trimmedE.replace(/^[ \t\n\f\r]+/, '')
     const startWh = trimmedE.length - trimmed.length
     return [startWh, trimmed, endWh]
 }
@@ -157,7 +157,7 @@ export class MixedVisitor<
 
     #makeTxt(props: VisitProps<MixNodeT>, body: string, placeholders: [string, string][] = []): [Text, boolean] {
         const txt = newText({
-            body: body.trim(),
+            body: trimHtmlWhitespace(body),
             path: this.#props.scopePath,
             context: props.commentDirectives.context,
             placeholders,
@@ -173,7 +173,7 @@ export class MixedVisitor<
         const nums: Nums = { text: 0, expr: 0, element: 0, comment: 0 }
         for (const child of children) {
             if (this.#props.isText(child)) {
-                if (this.#props.getTextContent(child).trim()) {
+                if (trimHtmlWhitespace(this.#props.getTextContent(child))) {
                     nums.text++
                 }
             } else if (this.#props.isExpression(child)) {

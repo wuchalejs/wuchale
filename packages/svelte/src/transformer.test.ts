@@ -594,3 +594,60 @@ test('Mixed attribute', async t => {
         ['{0} at {1} pixels'],
     )
 })
+
+test('Non-breaking spaces preserved in extraction', async t => {
+    transformTest(
+        t,
+        await getOutput(
+            `<p>Certified to ISO&nbsp;27001</p>
+            <p>Certified to ISO\u00a027001</p>
+            <p> \t&nbsp;Hello&nbsp;\t </p>
+            <p>ISO&nbsp;&nbsp;27001</p>
+            <p>ISO \u00a0 27001</p>
+            <p>Hello&nbsp;<span>world</span></p>
+            <p>Hello&nbsp;{name}</p>
+            <p>&nbsp;Hello&nbsp;</p>
+            <p>Hello&nbsp;</p>
+            <p>Hello</p>
+            <p>foo \t\n\f\r bar</p>`,
+        ),
+        svelte`
+        <script>
+            import { _w_load_, _w_load_rx_ } from "./loader.js"
+            import W_tx_ from "@wuchale/svelte/runtime.svelte"
+            const _w_runtime_ = $derived(_w_load_rx_());
+        </script>
+        <p>{_w_runtime_(0)}</p>
+        <p>{_w_runtime_(0)}</p>
+        <p> \t{_w_runtime_(1)}\t </p>
+        <p>{_w_runtime_(2)}</p>
+        <p>{_w_runtime_(3)}</p>
+        <p>
+            {#snippet _w_snippet_0(_w_ctx_)}
+                <span>{_w_runtime_.x(_w_ctx_)}</span>
+            {/snippet}
+            <W_tx_ t={[_w_snippet_0]} x={_w_runtime_.c(4)} />
+        </p>
+        <p>
+            <W_tx_ x={_w_runtime_.c(6)} a={[name]} />
+        </p>
+        <p>{_w_runtime_(1)}</p>
+        <p>{_w_runtime_(7)}</p>
+        <p>{_w_runtime_(8)}</p>
+        <p>{_w_runtime_(9)}</p>
+        `,
+        [
+            'Certified to ISO\u00a027001',
+            'Certified to ISO\u00a027001',
+            '\u00a0Hello\u00a0',
+            'ISO\u00a0\u00a027001',
+            'ISO \u00a0 27001',
+            'Hello\u00a0<0>world</0>',
+            { body: 'Hello\u00a0{0}', placeholders: [['0', 'name']] },
+            '\u00a0Hello\u00a0',
+            'Hello\u00a0',
+            'Hello',
+            'foo bar',
+        ],
+    )
+})
