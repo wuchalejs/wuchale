@@ -148,3 +148,20 @@ test('Fallback chains', (t: TestContext) => {
         ]),
     )
 })
+
+test('Placeholders preserve non-breaking spaces when normalizing ASCII whitespace', async (t: TestContext) => {
+    const handler = await makeHandler()
+    const txts = [
+        newText({
+            body: 'Certified to ISO\u00a0{0}',
+            placeholders: [['0', "  fn('ISO\u00a027001') \t\n  ?  a\u00a0:\u00a0b  "]],
+            path: [{ type: 'element', name: 'p' }],
+        }),
+    ]
+    await handler.handleTexts(txts, 'nbsp.svelte', 0)
+    const item = handler.sharedState.catalog.get('Certified to ISO\u00a0{0}')
+    t.assert.ok(item)
+    t.assert.deepStrictEqual(item.references[0]?.refs[0]?.placeholders, [
+        ['0', "fn('ISO\u00a027001') ? a\u00a0:\u00a0b"],
+    ])
+})

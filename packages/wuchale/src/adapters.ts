@@ -1,7 +1,8 @@
 import type { StorageFactory } from './storage.js'
-import { type HeuristicFunc, type Scope, singleTxt, type Text } from './text.js'
+import { type HeuristicFunc, type Scope, singleTxt, type Text, trimHtmlWhitespace } from './text.js'
 
-export const getKey = (text: string | string[], context?: string) => `${singleTxt(text)}\n${context ?? ''}`.trim()
+export const getKey = (text: string | string[], context?: string) =>
+    trimHtmlWhitespace(`${singleTxt(text)}\n${context ?? ''}`)
 
 export class IndexTracker {
     #indices: Map<string, number> = new Map()

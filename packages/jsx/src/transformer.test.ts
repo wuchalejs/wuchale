@@ -240,3 +240,27 @@ test('Nested and mixed', async (t: TestContext) => {
         ['Hello and <0>welcome to <0>the app {0}</0></0>!'],
     )
 })
+
+test('Non-breaking spaces preserved in extraction', (t: TestContext) => {
+    const out = getOutput(
+        `function m() {
+            return <>
+                <p>Certified to ISO&nbsp;27001</p>
+                <p>Certified to ISO\u00a027001</p>
+                <p>\u00a0Hello\u00a0</p>
+                <p>Hello&nbsp;<span>world</span></p>
+                <p>foo   bar</p>
+            </>
+        }`,
+    )
+    t.assert.deepStrictEqual(
+        out.txts.map(txt => txt.body),
+        [
+            'Certified to ISO\u00a027001',
+            'Certified to ISO\u00a027001',
+            '\u00a0Hello\u00a0',
+            'Hello\u00a0<0>world</0>',
+            'foo bar',
+        ],
+    )
+})

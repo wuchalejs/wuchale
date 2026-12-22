@@ -12,7 +12,7 @@ import type { HMRData } from '../dev.js'
 import { readOnlyFS } from '../fs.js'
 import type { Logger } from '../log.js'
 import { type FileRef, type FileRefEntry, type Item, itemIsUrl, newItem } from '../storage.js'
-import { singleTxt, type Text } from '../text.js'
+import { collapseHtmlWhitespace, singleTxt, type Text } from '../text.js'
 import {
     defaultLoadID,
     Files,
@@ -387,7 +387,7 @@ export class AdapterHandler {
     updateRef = (item: Item, key: string, filename: string, txt: Text, trackedRefrences: TrackedRefs) => {
         let updated = false
         const newRef: FileRefEntry = {
-            placeholders: txt.placeholders.map(([i, p]) => [i, p.replace(/\s+/g, ' ').trim()]),
+            placeholders: txt.placeholders.map(([i, p]) => [i, collapseHtmlWhitespace(p)]),
         }
         if (txt.type === 'url') {
             const body = txt.body as string

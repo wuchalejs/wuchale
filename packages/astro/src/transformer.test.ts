@@ -1,6 +1,6 @@
 // $ node --import ../../wuchale/testing/resolve.ts %f
 
-import { test } from 'node:test'
+import { type TestContext, test } from 'node:test'
 import { IndexTracker, URLHandler } from 'wuchale'
 // @ts-expect-error
 import { ts as astro, transformTest } from '../../wuchale/testing/utils.ts'
@@ -232,5 +232,18 @@ test('Nested and mixed', async t => {
         })}</p>
     `,
         ['Hello and <0>welcome to <0>the app {0}</0></0>!'],
+    )
+})
+
+test('Non-breaking spaces preserved in extraction', async (t: TestContext) => {
+    const out = await getOutput(
+        `<p>Certified to ISO&nbsp;27001</p>
+        <p>Certified to ISO\u00a027001</p>
+        <p> \t\u00a0Hello\u00a0\t </p>
+        <p>foo   bar</p>`,
+    )
+    t.assert.deepStrictEqual(
+        out.txts.map(txt => txt.body),
+        ['Certified to ISO&nbsp;27001', 'Certified to ISO\u00a027001', '\u00a0Hello\u00a0', 'foo bar'],
     )
 })
